@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PaintingPack Bedrock v9</title>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #141619; color: #f1f5f9; margin: 0; padding: 16px; }
+    header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    input, select, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #fff; font-size: 14px; }
+    button.primary { background: #16a34a; border-color: #15803d; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #0f172a; border-color: #475569; cursor: pointer; }
+    button.warn { background: #312e81; border-color: #4f46e5; color: #e0e7ff; cursor: pointer; }
+    button.danger { background: #450a0a; border-color: #991b1b; color: #fecaca; cursor: pointer; }
+    .banner { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+    .icon-box { display: flex; gap: 12px; align-items: center; }
+    .icon-preview { width: 64px; height: 64px; border-radius: 8px; border: 2px solid #475569; overflow: hidden; display: flex; align-items: center; justify-content: center; background: repeating-conic-gradient(#ff00ff 0% 25%, #000000 0% 50%) 50% / 16px 16px; }
+    .icon-preview img { width: 100%; height: 100%; object-fit: cover; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .tab.active { background: #2563eb; border-color: #1d4ed8; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 14px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .preview { width: 100%; background: #0f172a; border: 2px dashed #475569; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 12px; color: #64748b; }
+    .preview img { width: 100%; height: 100%; object-fit: cover; }
+    .badge { display: inline-block; font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #334155; color: #cbd5e1; }
+    .badge.atlas { background: #7c2d12; color: #fed7aa; }
+    .badge.single { background: #14532d; color: #bbf7d0; }
+    .badge.sample { background: #3730a3; color: #c7d2fe; }
+    .meta { font-size: 11px; color: #94a3b8; }
+    .hidden { display: none; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal-backdrop.open { display: flex; }
+    .modal { background: #1e293b; border: 1px solid #475569; border-radius: 14px; padding: 16px; width: 100%; max-width: 440px; max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+    .modal.wide { max-width: 820px; }
+    .crop-stage { position: relative; width: 100%; max-width: 340px; margin: 0 auto; background: #090d16; border: 2px solid #38bdf8; overflow: hidden; touch-action: none; user-select: none; }
+    .crop-stage canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+    .crop-stage canvas:active { cursor: grabbing; }
+    .modal-controls { display: flex; flex-direction: column; gap: 8px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .wall { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; background: #0f172a; padding: 14px; border-radius: 10px; border: 1px solid #334155; }
+    .wall-item { display: flex; flex-direction: column; gap: 4px; background: #1e293b; padding: 8px; border-radius: 8px; border: 1px solid #334155; }
+    .wall-item img { object-fit: cover; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 style="margin:0;font-size:20px;">PaintingPack Bedrock v9</h1>
+      <div class="meta" id="summaryMeta">47 slots · 0 editadas · Sin portada</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <input id="packName" type="text" value="Mis Pinturas" placeholder="Nombre del pack" />
+      <select id="blockRes" title="Píxeles por bloque en pinturas individuales">
+        <option value="16">1x (16px/bloque - Vanilla)</option>
+        <option value="64">4x (64px/bloque)</option>
+        <option value="128">8x (128px/bloque - HD)</option>
+        <option value="256" selected>16x (256px/bloque - Ultra)</option>
+      </select>
+      <button class="warn" id="genSamplesBtn">Generar ejemplos</button>
+      <button class="secondary" id="clearSamplesBtn">Quitar ejemplos</button>
+      <button class="secondary" id="previewPackBtn">Previsualizar pack</button>
+      <button class="primary" id="exportBtn">Exportar .mcpack</button>
+    </div>
+  </header>
+
+  <div class="banner">
+    <div class="icon-box">
+      <div class="icon-preview" id="iconPreview"></div>
+      <div>
+        <strong>Portada del pack (pack_icon.png)</strong>
+        <div class="meta" id="iconStatus">Sin portada: Minecraft mostrará el cuadro rosa y negro.</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <input type="file" id="iconInput" accept="image/*" class="hidden" />
+      <button class="secondary" onclick="document.getElementById('iconInput').click()">Elegir portada</button>
+      <button class="danger hidden" id="clearIconBtn">Quitar portada</button>
+    </div>
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+  <div class="grid" id="grid"></div>
+
+  <div class="modal-backdrop" id="cropModal">
+    <div class="modal">
+      <div>
+        <strong id="cropTitle">Ajustar recorte</strong>
+        <div class="meta" id="cropMeta">Arrastra para encuadrar y usa el zoom</div>
+      </div>
+      <div class="crop-stage" id="cropStage">
+        <canvas id="cropCanvas"></canvas>
+      </div>
+      <div class="modal-controls">
+        <label class="meta">Zoom: <span id="zoomLabel">100%</span></label>
+        <input id="zoomRange" type="range" min="1" max="4" step="0.02" value="1" />
+      </div>
+      <div class="modal-actions">
+        <button class="secondary" id="cancelCropBtn">Cancelar</button>
+        <button class="primary" id="applyCropBtn">Guardar recorte</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="packModal">
+    <div class="modal wide">
+      <div>
+        <strong>Vista previa del pack</strong>
+        <div class="meta" id="packPreviewMeta">Pinturas editadas listas para exportar</div>
+      </div>
+      <div class="wall" id="packWall"></div>
+      <div class="modal-actions">
+        <button class="secondary" id="closePackBtn">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PAINTINGS = [
+      // 1x1 (8)
+      { id: "kebab", name: "Kebab", size: "1x1", w: 1, h: 1, type: "atlas", ax: 0, ay: 0 },
+      { id: "aztec", name: "Aztec", size: "1x1", w: 1, h: 1, type: "atlas", ax: 16, ay: 0 },
+      { id: "alban", name: "Alban", size: "1x1", w: 1, h: 1, type: "atlas", ax: 32, ay: 0 },
+      { id: "aztec2", name: "Aztec 2", size: "1x1", w: 1, h: 1, type: "atlas", ax: 48, ay: 0 },
+      { id: "bomb", name: "Bomb", size: "1x1", w: 1, h: 1, type: "atlas", ax: 64, ay: 0 },
+      { id: "plant", name: "Plant", size: "1x1", w: 1, h: 1, type: "atlas", ax: 80, ay: 0 },
+      { id: "wasteland", name: "Wasteland", size: "1x1", w: 1, h: 1, type: "atlas", ax: 96, ay: 0 },
+      { id: "meditative", name: "Meditative", size: "1x1", w: 1, h: 1, type: "single", file: "meditative.png" },
+
+      // 1x2 (3)
+      { id: "wanderer", name: "Wanderer", size: "1x2", w: 1, h: 2, type: "atlas", ax: 0, ay: 64 },
+      { id: "graham", name: "Graham", size: "1x2", w: 1, h: 2, type: "atlas", ax: 16, ay: 64 },
+      { id: "prairie_ride", name: "Prairie Ride", size: "1x2", w: 1, h: 2, type: "single", file: "prairie_ride.png" },
+
+      // 2x1 (5)
+      { id: "pool", name: "Pool", size: "2x1", w: 2, h: 1, type: "atlas", ax: 0, ay: 32 },
+      { id: "courbet", name: "Courbet", size: "2x1", w: 2, h: 1, type: "atlas", ax: 32, ay: 32 },
+      { id: "sea", name: "Sea", size: "2x1", w: 2, h: 1, type: "atlas", ax: 64, ay: 32 },
+      { id: "sunset", name: "Sunset", size: "2x1", w: 2, h: 1, type: "atlas", ax: 96, ay: 32 },
+      { id: "creebet", name: "Creebet", size: "2x1", w: 2, h: 1, type: "atlas", ax: 128, ay: 32 },
+
+      // 2x2 (8)
+      { id: "match", name: "Match", size: "2x2", w: 2, h: 2, type: "atlas", ax: 0, ay: 128 },
+      { id: "bust", name: "Bust", size: "2x2", w: 2, h: 2, type: "atlas", ax: 32, ay: 128 },
+      { id: "stage", name: "Stage", size: "2x2", w: 2, h: 2, type: "atlas", ax: 64, ay: 128 },
+      { id: "void", name: "Void", size: "2x2", w: 2, h: 2, type: "atlas", ax: 96, ay: 128 },
+      { id: "skull_and_roses", name: "Skull & Roses", size: "2x2", w: 2, h: 2, type: "atlas", ax: 128, ay: 128 },
+      { id: "wither", name: "Wither", size: "2x2", w: 2, h: 2, type: "atlas", ax: 160, ay: 128 },
+      { id: "baroque", name: "Baroque", size: "2x2", w: 2, h: 2, type: "single", file: "baroque.png" },
+      { id: "humble", name: "Humble", size: "2x2", w: 2, h: 2, type: "single", file: "humble.png" },
+
+      // 3x3 (9)
+      { id: "bouquet", name: "Bouquet", size: "3x3", w: 3, h: 3, type: "single", file: "bouquet.png" },
+      { id: "cavebird", name: "Cavebird", size: "3x3", w: 3, h: 3, type: "single", file: "cavebird.png" },
+      { id: "cotan", name: "Cotan", size: "3x3", w: 3, h: 3, type: "single", file: "cotan.png" },
+      { id: "endboss", name: "Endboss", size: "3x3", w: 3, h: 3, type: "single", file: "endboss.png" },
+      { id: "fern", name: "Fern", size: "3x3", w: 3, h: 3, type: "single", file: "fern.png" },
+      { id: "owlemons", name: "Owlemons", size: "3x3", w: 3, h: 3, type: "single", file: "owlemons.png" },
+      { id: "sunflowers", name: "Sunflowers", size: "3x3", w: 3, h: 3, type: "single", file: "sunflowers.png" },
+      { id: "tides", name: "Tides", size: "3x3", w: 3, h: 3, type: "single", file: "tides.png" },
+      { id: "dennis", name: "Dennis", size: "3x3", w: 3, h: 3, type: "single", file: "dennis.png" },
+
+      // 3x4 (2)
+      { id: "backyard", name: "Backyard", size: "3x4", w: 3, h: 4, type: "single", file: "backyard.png" },
+      { id: "pond", name: "Pond", size: "3x4", w: 3, h: 4, type: "single", file: "pond.png" },
+
+      // 4x2 (5)
+      { id: "fighters", name: "Fighters", size: "4x2", w: 4, h: 2, type: "atlas", ax: 0, ay: 96 },
+      { id: "changing", name: "Changing", size: "4x2", w: 4, h: 2, type: "single", file: "changing.png" },
+      { id: "finding", name: "Finding", size: "4x2", w: 4, h: 2, type: "single", file: "finding.png" },
+      { id: "lowmist", name: "Lowmist", size: "4x2", w: 4, h: 2, type: "single", file: "lowmist.png" },
+      { id: "passage", name: "Passage", size: "4x2", w: 4, h: 2, type: "single", file: "passage.png" },
+
+      // 4x3 (2)
+      { id: "skeleton", name: "Skeleton", size: "4x3", w: 4, h: 3, type: "atlas", ax: 192, ay: 64 },
+      { id: "donkey_kong", name: "Donkey Kong", size: "4x3", w: 4, h: 3, type: "atlas", ax: 192, ay: 112 },
+
+      // 4x4 (5)
+      { id: "pointer", name: "Pointer", size: "4x4", w: 4, h: 4, type: "atlas", ax: 0, ay: 192 },
+      { id: "pigscene", name: "Pigscene", size: "4x4", w: 4, h: 4, type: "atlas", ax: 64, ay: 192 },
+      { id: "burning_skull", name: "Burning Skull", size: "4x4", w: 4, h: 4, type: "atlas", ax: 128, ay: 192 },
+      { id: "unpacked", name: "Unpacked", size: "4x4", w: 4, h: 4, type: "single", file: "unpacked.png" },
+      { id: "orb", name: "Orb", size: "4x4", w: 4, h: 4, type: "single", file: "orb.png" }
+    ];
+
+    const sizes = [...new Set(PAINTINGS.map(p => p.size))];
+    let activeSize = sizes[0];
+    let packIconEntry = null;
+    const customEntries = {};
+
+    let cropState = null;
+    const cropModal = document.getElementById("cropModal");
+    const cropStage = document.getElementById("cropStage");
+    const cropCanvas = document.getElementById("cropCanvas");
+    const cropCtx = cropCanvas.getContext("2d");
+    const zoomRange = document.getElementById("zoomRange");
+    const zoomLabel = document.getElementById("zoomLabel");
+    const blockResSelect = document.getElementById("blockRes");
+    const packModal = document.getElementById("packModal");
+    const clearIconBtn = document.getElementById("clearIconBtn");
+
+    function uuid() {
+      return crypto.randomUUID ? crypto.randomUUID() :
+        "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+          const r = Math.random() * 16 | 0;
+          return (c === "x" ? r : (r & 3 | 8)).toString(16);
+        });
+    }
+
+    function updateSummary() {
+      const edited = Object.keys(customEntries).length;
+      const samples = Object.values(customEntries).filter(e => e.isSample).length;
+      const iconText = packIconEntry ? "Con portada" : "Sin portada";
+      document.getElementById("summaryMeta").textContent =
+        `${PAINTINGS.length} slots · ${edited} editadas${samples ? ` (${samples} ejemplos)` : ""} · ${iconText}`;
+    }
+
+    function renderIconPreview() {
+      const box = document.getElementById("iconPreview");
+      const status = document.getElementById("iconStatus");
+      box.innerHTML = "";
+      if (packIconEntry) {
+        const im = document.createElement("img");
+        im.src = packIconEntry.previewUrl;
+        box.appendChild(im);
+        status.textContent = "Portada lista (512x512px PNG en pack_icon.png).";
+        clearIconBtn.classList.remove("hidden");
+      } else {
+        status.textContent = "Sin portada: Minecraft mostrará el cuadro rosa y negro.";
+        clearIconBtn.classList.add("hidden");
+      }
+      updateSummary();
+    }
+
+    document.getElementById("iconInput").onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          openCropModal({ id: "__pack_icon__", name: "Portada del pack", size: "1x1", w: 1, h: 1 }, img, packIconEntry);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    clearIconBtn.onclick = () => {
+      packIconEntry = null;
+      renderIconPreview();
+    };
+
+    function makeSampleImage(painting, indexInSize, totalInSize) {
+      const w = painting.w * 256;
+      const h = painting.h * 256;
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(0, 0, w, h);
+
+      const border = Math.max(6, Math.round(Math.min(w, h) * 0.03));
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = border;
+      ctx.strokeRect(border / 2, border / 2, w - border, h - border);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const mainFont = Math.round(Math.min(w, h) * 0.34);
+      ctx.font = `700 ${mainFont}px system-ui, sans-serif`;
+      ctx.fillText(String(indexInSize), w / 2, h * 0.42);
+
+      const fracFont = Math.round(Math.min(w, h) * 0.16);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = `700 ${fracFont}px system-ui, sans-serif`;
+      ctx.fillText(`${indexInSize}/${totalInSize}`, w / 2, h * 0.72);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = `600 ${Math.max(16, Math.round(Math.min(w, h) * 0.065))}px system-ui, sans-serif`;
+      ctx.fillText(`${painting.size} · ${painting.name}`, w / 2, h - Math.round(border * 2.4));
+
+      const img = new Image();
+      img.src = canvas.toDataURL("image/png");
+      return { img, previewUrl: img.src };
+    }
+
+    document.getElementById("genSamplesBtn").onclick = () => {
+      sizes.forEach(sz => {
+        const group = PAINTINGS.filter(p => p.size === sz);
+        group.forEach((p, idx) => {
+          const { img, previewUrl } = makeSampleImage(p, idx + 1, group.length);
+          customEntries[p.id] = { img, zoom: 1, panX: 0, panY: 0, previewUrl, isSample: true };
+        });
+      });
+      updateSummary();
+      renderTabs();
+      renderGrid();
+    };
+
+    document.getElementById("clearSamplesBtn").onclick = () => {
+      Object.keys(customEntries).forEach(id => {
+        if (customEntries[id].isSample) delete customEntries[id];
+      });
+      updateSummary();
+      renderTabs();
+      renderGrid();
+    };
+
+    function computeCoverBase(imgW, imgH, boxW, boxH) {
+      const scale = Math.max(boxW / imgW, boxH / imgH);
+      return { drawW: imgW * scale, drawH: imgH * scale };
+    }
+
+    function clampPan(state) {
+      const { drawW, drawH } = computeCoverBase(state.img.width, state.img.height, cropCanvas.width, cropCanvas.height);
+      const scaledW = drawW * state.zoom;
+      const scaledH = drawH * state.zoom;
+      const maxX = Math.max(0, (scaledW - cropCanvas.width) / 2);
+      const maxY = Math.max(0, (scaledH - cropCanvas.height) / 2);
+      state.panX = Math.max(-maxX, Math.min(maxX, state.panX));
+      state.panY = Math.max(-maxY, Math.min(maxY, state.panY));
+    }
+
+    function renderCropToContext(ctx, img, boxW, boxH, zoom, panX, panY, drawGuides = false) {
+      const { drawW, drawH } = computeCoverBase(img.width, img.height, boxW, boxH);
+      const scaledW = drawW * zoom;
+      const scaledH = drawH * zoom;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.clearRect(0, 0, boxW, boxH);
+      const dx = (boxW - scaledW) / 2 + panX;
+      const dy = (boxH - scaledH) / 2 + panY;
+      ctx.drawImage(img, dx, dy, scaledW, scaledH);
+
+      if (drawGuides) {
+        ctx.strokeStyle = "rgba(255,255,255,0.35)";
+        ctx.lineWidth = 1;
+        for (let i = 1; i <= 2; i++) {
+          ctx.beginPath(); ctx.moveTo((boxW / 3) * i, 0); ctx.lineTo((boxW / 3) * i, boxH); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, (boxH / 3) * i); ctx.lineTo(boxW, (boxH / 3) * i); ctx.stroke();
+        }
+      }
+    }
+
+    function renderCropCanvas() {
+      if (!cropState) return;
+      clampPan(cropState);
+      renderCropToContext(cropCtx, cropState.img, cropCanvas.width, cropCanvas.height, cropState.zoom, cropState.panX, cropState.panY, true);
+    }
+
+    function openCropModal(painting, img, existing) {
+      const maxSide = 340;
+      const ratio = painting.w / painting.h;
+      let stageW = maxSide, stageH = maxSide;
+      if (ratio >= 1) stageH = Math.round(maxSide / ratio);
+      else stageW = Math.round(maxSide * ratio);
+
+      cropStage.style.width = stageW + "px";
+      cropStage.style.height = stageH + "px";
+      cropCanvas.width = stageW;
+      cropCanvas.height = stageH;
+
+      cropState = {
+        painting, img,
+        zoom: existing ? existing.zoom : 1,
+        panX: existing ? existing.panX : 0,
+        panY: existing ? existing.panY : 0,
+        dragging: false, lastX: 0, lastY: 0
+      };
+
+      zoomRange.value = cropState.zoom;
+      zoomLabel.textContent = Math.round(cropState.zoom * 100) + "%";
+      document.getElementById("cropTitle").textContent = `Recortar: ${painting.name}`;
+      document.getElementById("cropMeta").textContent = `Proporción fija ${painting.size} (${painting.w}:${painting.h})`;
+      renderCropCanvas();
+      cropModal.classList.add("open");
+    }
+
+    zoomRange.oninput = () => {
+      if (!cropState) return;
+      cropState.zoom = parseFloat(zoomRange.value);
+      zoomLabel.textContent = Math.round(cropState.zoom * 100) + "%";
+      renderCropCanvas();
+    };
+
+    cropCanvas.addEventListener("pointerdown", (e) => {
+      if (!cropState) return;
+      cropState.dragging = true;
+      cropState.lastX = e.clientX;
+      cropState.lastY = e.clientY;
+      cropCanvas.setPointerCapture(e.pointerId);
+    });
+    cropCanvas.addEventListener("pointermove", (e) => {
+      if (!cropState || !cropState.dragging) return;
+      cropState.panX += e.clientX - cropState.lastX;
+      cropState.panY += e.clientY - cropState.lastY;
+      cropState.lastX = e.clientX;
+      cropState.lastY = e.clientY;
+      renderCropCanvas();
+    });
+    const stopDrag = () => { if (cropState) cropState.dragging = false; };
+    cropCanvas.addEventListener("pointerup", stopDrag);
+    cropCanvas.addEventListener("pointercancel", stopDrag);
+
+    document.getElementById("cancelCropBtn").onclick = () => { cropModal.classList.remove("open"); cropState = null; };
+
+    function buildCroppedCanvas(painting, entry, outW, outH) {
+      const canvas = document.createElement("canvas");
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext("2d");
+
+      const maxSide = 340;
+      const ratio = painting.w / painting.h;
+      let stageW = maxSide, stageH = maxSide;
+      if (ratio >= 1) stageH = Math.round(maxSide / ratio);
+      else stageW = Math.round(maxSide * ratio);
+
+      renderCropToContext(ctx, entry.img, outW, outH, entry.zoom, entry.panX * (outW / stageW), entry.panY * (outH / stageH), false);
+      return canvas;
+    }
+
+    document.getElementById("applyCropBtn").onclick = () => {
+      if (!cropState) return;
+      const { painting, img, zoom, panX, panY } = cropState;
+      if (painting.id === "__pack_icon__") {
+        const iconCanvas = buildCroppedCanvas(painting, { img, zoom, panX, panY }, 512, 512);
+        packIconEntry = { img, zoom, panX, panY, previewUrl: iconCanvas.toDataURL("image/png") };
+        cropModal.classList.remove("open");
+        cropState = null;
+        renderIconPreview();
+        return;
+      }
+
+      const prevCanvas = buildCroppedCanvas(painting, { img, zoom, panX, panY }, painting.w * 256, painting.h * 256);
+      customEntries[painting.id] = { img, zoom, panX, panY, previewUrl: prevCanvas.toDataURL("image/png"), isSample: false };
+      cropModal.classList.remove("open");
+      cropState = null;
+      updateSummary();
+      renderTabs();
+      renderGrid();
+    };
+
+    function renderTabs() {
+      const tabsEl = document.getElementById("tabs");
+      tabsEl.innerHTML = "";
+      sizes.forEach(sz => {
+        const count = PAINTINGS.filter(p => p.size === sz).length;
+        const edited = PAINTINGS.filter(p => p.size === sz && customEntries[p.id]).length;
+        const btn = document.createElement("button");
+        btn.textContent = `${sz} (${edited}/${count})`;
+        btn.className = "tab" + (sz === activeSize ? " active" : "");
+        btn.onclick = () => { activeSize = sz; renderTabs(); renderGrid(); };
+        tabsEl.appendChild(btn);
+      });
+    }
+
+    function renderGrid() {
+      const gridEl = document.getElementById("grid");
+      gridEl.innerHTML = "";
+      PAINTINGS.filter(p => p.size === activeSize).forEach(p => {
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const entry = customEntries[p.id];
+        const sampleBadge = entry && entry.isSample ? `<span class="badge sample">Ejemplo</span>` : "";
+        const badge = `<span class="badge ${p.type}">${p.type === "atlas" ? "Atlas kz.png" : "Individual"}</span> ${sampleBadge}`;
+        card.innerHTML = `<strong>${p.name}</strong><div class="meta">${p.size} · ${badge}</div>`;
+
+        const prev = document.createElement("div");
+        prev.className = "preview";
+        prev.style.aspectRatio = `${p.w} / ${p.h}`;
+        if (entry) {
+          const im = document.createElement("img");
+          im.src = entry.previewUrl;
+          prev.appendChild(im);
+        } else {
+          prev.textContent = "Sin reemplazar";
+        }
+
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        input.className = "hidden";
+        input.onchange = (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => openCropModal(p, img, null);
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        };
+
+        const pickBtn = document.createElement("button");
+        pickBtn.textContent = entry ? "Cambiar imagen" : "Elegir imagen";
+        pickBtn.onclick = () => input.click();
+
+        card.appendChild(prev);
+        card.appendChild(pickBtn);
+        card.appendChild(input);
+
+        if (entry) {
+          const row = document.createElement("div");
+          row.style.display = "flex";
+          row.style.gap = "6px";
+          const cropBtn = document.createElement("button");
+          cropBtn.className = "secondary";
+          cropBtn.style.flex = "1";
+          cropBtn.textContent = "Crop";
+          cropBtn.onclick = () => openCropModal(p, entry.img, entry);
+          const delBtn = document.createElement("button");
+          delBtn.className = "danger";
+          delBtn.textContent = "Quitar";
+          delBtn.onclick = () => {
+            delete customEntries[p.id];
+            updateSummary();
+            renderTabs();
+            renderGrid();
+          };
+          row.appendChild(cropBtn);
+          row.appendChild(delBtn);
+          card.appendChild(row);
+        }
+
+        gridEl.appendChild(card);
+      });
+    }
+
+    document.getElementById("previewPackBtn").onclick = () => {
+      const wall = document.getElementById("packWall");
+      wall.innerHTML = "";
+      const editedList = PAINTINGS.filter(p => customEntries[p.id]);
+      const packTitle = (document.getElementById("packName").value || "PaintingPack").trim();
+      const atlasCount = editedList.filter(p => p.type === "atlas").length;
+      const singleCount = editedList.filter(p => p.type === "single").length;
+      document.getElementById("packPreviewMeta").textContent =
+        `${packTitle} · ${editedList.length} pinturas editadas (${atlasCount} en kz.png, ${singleCount} individuales)${packIconEntry ? " · Con portada" : ""}`;
+
+      if (packIconEntry) {
+        const iconItem = document.createElement("div");
+        iconItem.className = "wall-item";
+        const im = document.createElement("img");
+        im.src = packIconEntry.previewUrl;
+        im.style.width = "88px";
+        im.style.height = "88px";
+        const label = document.createElement("div");
+        label.className = "meta";
+        label.textContent = "Portada (pack_icon.png)";
+        iconItem.appendChild(im);
+        iconItem.appendChild(label);
+        wall.appendChild(iconItem);
+      }
+
+      if (editedList.length === 0) {
+        wall.innerHTML += `<div class="meta">Aún no has reemplazado ninguna pintura.</div>`;
+      } else {
+        const unit = 44;
+        editedList.forEach(p => {
+          const item = document.createElement("div");
+          item.className = "wall-item";
+          const im = document.createElement("img");
+          im.src = customEntries[p.id].previewUrl;
+          im.style.width = (p.w * unit) + "px";
+          im.style.height = (p.h * unit) + "px";
+          const label = document.createElement("div");
+          label.className = "meta";
+          label.textContent = `${p.name} (${p.size})`;
+          item.appendChild(im);
+          item.appendChild(label);
+          wall.appendChild(item);
+        });
+      }
+      packModal.classList.add("open");
+    };
+    document.getElementById("closePackBtn").onclick = () => packModal.classList.remove("open");
+
+    async function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          const comma = result.indexOf(",");
+          resolve(comma >= 0 ? result.slice(comma + 1) : result);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function exportNativeAndroid(rawBlob, fileName) {
+      const cap = window.Capacitor;
+      const isNative = Boolean(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
+      const Plugins = (cap && cap.Plugins) || {};
+
+      if (isNative && Plugins.Filesystem) {
+        const base64Data = await blobToBase64(rawBlob);
+        const directory = "CACHE";
+
+        await Plugins.Filesystem.writeFile({
+          path: fileName,
+          data: base64Data,
+          directory
+        });
+
+        const uriResult = await Plugins.Filesystem.getUri({
+          directory,
+          path: fileName
+        });
+
+        if (Plugins.Share && uriResult && uriResult.uri) {
+          await Plugins.Share.share({
+            title: fileName,
+            text: "Importar pack en Minecraft Bedrock",
+            url: uriResult.uri,
+            dialogTitle: "Exportar .mcpack"
+          });
+          return;
+        }
+      }
+
+      const url = URL.createObjectURL(rawBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById("exportBtn").onclick = async () => {
+      const rawName = (document.getElementById("packName").value || "PaintingPack").trim();
+      const safeFile = rawName.toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+      const blockPx = parseInt(blockResSelect.value, 10) || 256;
+      const zip = new JSZip();
+
+      const manifest = {
+        format_version: 2,
+        header: { name: rawName, description: "Creado con PaintingPack Bedrock v9", uuid: uuid(), version: [1, 0, 0], min_engine_version: [1, 21, 0] },
+        modules: [{ type: "resources", uuid: uuid(), version: [1, 0, 0] }]
+      };
+      zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+
+      if (packIconEntry) {
+        const iconCanvas = buildCroppedCanvas(
+          { id: "__pack_icon__", w: 1, h: 1 },
+          packIconEntry,
+          512,
+          512
+        );
+        zip.file("pack_icon.png", await new Promise(res => iconCanvas.toBlob(res, "image/png")));
+      }
+
+      const atlasEdits = PAINTINGS.filter(p => p.type === "atlas" && customEntries[p.id]);
+      if (atlasEdits.length > 0) {
+        const atlasSize = 4096;
+        const scale = atlasSize / 256;
+        const canvas = document.createElement("canvas");
+        canvas.width = atlasSize; canvas.height = atlasSize;
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+        for (const p of atlasEdits) {
+          const dstW = Math.round(p.w * 16 * scale), dstH = Math.round(p.h * 16 * scale);
+          const cropped = buildCroppedCanvas(p, customEntries[p.id], dstW, dstH);
+          ctx.drawImage(cropped, Math.round(p.ax * scale), Math.round(p.ay * scale), dstW, dstH);
+        }
+        zip.file("textures/painting/kz.png", await new Promise(res => canvas.toBlob(res, "image/png")));
+      }
+
+      const singleEdits = PAINTINGS.filter(p => p.type === "single" && customEntries[p.id]);
+      for (const p of singleEdits) {
+        const canvas = buildCroppedCanvas(p, customEntries[p.id], p.w * blockPx, p.h * blockPx);
+        zip.file(`textures/painting/${p.file}`, await new Promise(res => canvas.toBlob(res, "image/png")));
+      }
+
+      const rawBlob = await zip.generateAsync({ type: "blob", mimeType: "application/octet-stream" });
+      const fileName = `${safeFile}.mcpack`;
+      try {
+        await exportNativeAndroid(rawBlob, fileName);
+      } catch (err) {
+        console.error(err);
+        alert("No se pudo exportar el .mcpack en este dispositivo.");
+      }
+    };
+
+    renderIconPreview();
+    updateSummary();
+    renderTabs();
+    renderGrid();
+  </script>
+</body>
+</html>
